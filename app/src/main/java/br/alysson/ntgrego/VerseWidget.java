@@ -17,6 +17,21 @@ public class VerseWidget extends AppWidgetProvider {
     public void onUpdate(Context ctx, AppWidgetManager mgr, int[] ids) {
         VerseRepo.Passage v = VerseRepo.today(ctx);
         for (int id : ids) mgr.updateAppWidget(id, build(ctx, v));
+        refreshInBackground(ctx);
+    }
+
+    /** Baixa a lista do Painel (no máximo a cada 3 h) e redesenha se ela mudou. */
+    private void refreshInBackground(Context ctx) {
+        if (!VerseRepo.usePainel(ctx)) return;
+        final PendingResult pending = goAsync();
+        final Context app = ctx.getApplicationContext();
+        new Thread(() -> {
+            try {
+                if (WeekRefs.refresh(app, false)) updateAll(app);
+            } finally {
+                pending.finish();
+            }
+        }).start();
     }
 
     @Override
@@ -29,6 +44,7 @@ public class VerseWidget extends AppWidgetProvider {
         }
         if (Intent.ACTION_DATE_CHANGED.equals(a) || Intent.ACTION_TIME_CHANGED.equals(a)) {
             updateAll(ctx);
+            refreshInBackground(ctx);
             return;
         }
         super.onReceive(ctx, intent);
@@ -44,7 +60,7 @@ public class VerseWidget extends AppWidgetProvider {
     private static RemoteViews build(Context ctx, VerseRepo.Passage v) {
         RemoteViews rv = new RemoteViews(ctx.getPackageName(), R.layout.widget);
         rv.setTextViewText(R.id.w_text, v.text);
-        rv.setTextViewText(R.id.w_ref, v.reference());
+        rv.setTextViewText(R.id.w_ref, VerseRepo.fromPainel(ctx) ? v.reference() + "  ·  Painel" : v.reference());
 
         WidgetStyle st = WidgetStyle.load(ctx);
         rv.setInt(R.id.w_bg, "setColorFilter", st.bgColor | 0xFF000000);

@@ -23,9 +23,15 @@ public sealed class Settings
 
     // Trecho sorteado manualmente
     public long OverrideDay { get; set; } = -1;
-    public int OverrideUnit { get; set; }
+    public int OverrideStart { get; set; } = -1;
+    public int OverrideEnd { get; set; } = -1;
 
-    static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NTGrego");
+    // Trechos do Painel de Idiomas (versículos de grego dos últimos 7 dias)
+    public bool UsePainel { get; set; } = true;
+    public DateTime WeekLastTry { get; set; }
+    public DateTime WeekLastOk { get; set; }
+
+    public static readonly string Dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "NTGrego");
     static readonly string FilePath = Path.Combine(Dir, "settings.json");
 
     static Settings current;

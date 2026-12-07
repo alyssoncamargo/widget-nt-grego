@@ -17,6 +17,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
 
 /** Tela de aparência do widget: fundo, transparência, cor e tamanho da fonte. */
@@ -26,7 +27,8 @@ public class ConfigActivity extends Activity {
     private WidgetStyle style;
     private GradientDrawable previewBg;
     private TextView pText, pRef;
-    private TextView opLabel, fontLabel;
+    private TextView opLabel, fontLabel, painelStatus;
+    private Switch usePainel;
     private float dp;
 
     @Override
@@ -88,6 +90,30 @@ public class ConfigActivity extends Activity {
         root.addView(fontLabel);
         root.addView(seek(12, 28, style.fontSize, v -> { style.fontSize = v; refresh(); }));
 
+        // Fonte dos trechos
+        root.addView(label("Trechos do dia"));
+        usePainel = new Switch(this);
+        usePainel.setText("Usar os versículos de grego do Painel de Idiomas (últimos 7 dias)");
+        usePainel.setChecked(VerseRepo.usePainel(this));
+        root.addView(usePainel);
+        painelStatus = new TextView(this);
+        painelStatus.setTextSize(13);
+        painelStatus.setAlpha(0.7f);
+        painelStatus.setPadding(0, px(4), 0, 0);
+        painelStatus.setText(WeekRefs.status(this));
+        root.addView(painelStatus);
+        Button sync = new Button(this);
+        sync.setText("Atualizar lista agora");
+        sync.setOnClickListener(v -> {
+            painelStatus.setText("Baixando…");
+            new Thread(() -> {
+                boolean ok = WeekRefs.refresh(getApplicationContext(), true);
+                runOnUiThread(() -> painelStatus.setText(ok ? WeekRefs.status(this)
+                        : "Não foi possível baixar (sem internet?). " + WeekRefs.status(this)));
+            }).start();
+        });
+        root.addView(sync);
+
         Button save = new Button(this);
         save.setText("Salvar");
         save.setOnClickListener(v -> finishSave());
@@ -101,6 +127,7 @@ public class ConfigActivity extends Activity {
 
     private void finishSave() {
         style.save(this);
+        if (usePainel.isChecked() != VerseRepo.usePainel(this)) VerseRepo.setUsePainel(this, usePainel.isChecked());
         VerseWidget.updateAll(this);
         if (widgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
             setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId));

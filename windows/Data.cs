@@ -91,22 +91,40 @@ public static class Data
 
     static long FloorMod(long a, long m) => ((a % m) + m) % m;
 
-    /// <summary>Trecho do dia — idêntico ao Android: (dia × 617 + 13) mod 1500.</summary>
+    static Dictionary<string, int> index;
+
+    /// <summary>Índice do versículo (livro USFM, capítulo, versículo) ou -1.</summary>
+    public static int IndexOf(string book, int chapter, int verse)
+    {
+        index ??= Verses.ToDictionary(v => $"{v.Book}.{v.Chapter}.{v.Number}", v => v.Index);
+        return index.TryGetValue($"{book}.{chapter}.{verse}", out var i) ? i : -1;
+    }
+
+    /// <summary>true se o trecho de hoje vem do Painel de Idiomas.</summary>
+    public static bool FromPainel => Settings.Current.UsePainel && WeekRefs.Passages().Length > 0;
+
+    static int[][] Candidates() => FromPainel ? WeekRefs.Passages() : Units;
+
+    /// <summary>Trecho do dia — idêntico ao Android: (dia × 617 + 13) mod n, sobre a lista ativa.</summary>
     public static Passage Today()
     {
-        var u = Units;
         var st = Settings.Current;
         long day = EpochDay;
-        int idx = st.OverrideDay == day ? st.OverrideUnit : (int)FloorMod(day * 617L + 13L, u.Length);
-        idx = (int)FloorMod(idx, u.Length);
+        if (st.OverrideDay == day && st.OverrideEnd >= st.OverrideStart && st.OverrideStart >= 0)
+            return Get(st.OverrideStart, st.OverrideEnd);
+        var u = Candidates();
+        int idx = (int)FloorMod(day * 617L + 13L, u.Length);
         return Get(u[idx][0], u[idx][1]);
     }
 
     public static Passage Shuffle()
     {
+        var u = Candidates();
+        var pick = u[Random.Shared.Next(u.Length)];
         var st = Settings.Current;
         st.OverrideDay = EpochDay;
-        st.OverrideUnit = Random.Shared.Next(Units.Length);
+        st.OverrideStart = pick[0];
+        st.OverrideEnd = pick[1];
         st.Save();
         return Today();
     }

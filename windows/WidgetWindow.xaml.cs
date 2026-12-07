@@ -41,8 +41,13 @@ public partial class WidgetWindow : Window
         LocationChanged += (_, _) => SavePlacementSoon();
         SizeChanged += (_, _) => SavePlacementSoon();
 
-        timer.Tick += (_, _) => { if (DateOnly.FromDateTime(DateTime.Now) != shownDate) Refresh(); };
+        timer.Tick += async (_, _) =>
+        {
+            if (DateOnly.FromDateTime(DateTime.Now) != shownDate) Refresh();
+            await SyncPainelAsync(false);   // a própria classe limita a 1 download a cada 3 h
+        };
         timer.Start();
+        Loaded += async (_, _) => await SyncPainelAsync(false);
     }
 
     static bool OnScreen(double x, double y) =>
@@ -54,8 +59,19 @@ public partial class WidgetWindow : Window
     {
         current = Data.Today();
         shownDate = DateOnly.FromDateTime(DateTime.Now);
+        ShowCurrent();
+    }
+
+    void ShowCurrent()
+    {
         GreekText.Text = current.Text;
-        RefText.Text = current.Reference;
+        RefText.Text = Data.FromPainel ? current.Reference + "  ·  Painel" : current.Reference;
+    }
+
+    async Task SyncPainelAsync(bool force)
+    {
+        if (!Settings.Current.UsePainel) return;
+        if (await WeekRefs.RefreshAsync(force)) Refresh();
     }
 
     public void ApplyStyle(Settings st)
@@ -90,8 +106,7 @@ public partial class WidgetWindow : Window
     void Shuffle_Click(object sender, RoutedEventArgs e)
     {
         current = Data.Shuffle();
-        GreekText.Text = current.Text;
-        RefText.Text = current.Reference;
+        ShowCurrent();
     }
 
     ContextMenu BuildMenu()
@@ -106,6 +121,26 @@ public partial class WidgetWindow : Window
             Settings.Current.Save();
             Refresh();
         });
+        m.Items.Add(new Separator());
+        var painel = Item("Usar versículos do Painel de Idiomas", () => { });
+        painel.IsCheckable = true;
+        var status = new MenuItem { IsEnabled = false };
+        m.Items.Add(status);
+        Item("Atualizar lista do Painel agora", async () =>
+        {
+            bool ok = await WeekRefs.RefreshAsync(true);
+            Refresh();
+            if (!ok) MessageBox.Show("Não foi possível baixar a lista (sem internet?).\n" + WeekRefs.Status(), "NT Grego");
+        });
+        m.Opened += (_, _) => { painel.IsChecked = Settings.Current.UsePainel; status.Header = WeekRefs.Status(); };
+        painel.Click += async (_, _) =>
+        {
+            Settings.Current.UsePainel = painel.IsChecked;
+            Settings.Current.OverrideDay = -1;
+            Settings.Current.Save();
+            Refresh();
+            await SyncPainelAsync(false);
+        };
         m.Items.Add(new Separator());
         Item("Aparência…", () => new AppearanceWindow { Owner = this }.ShowDialog());
         var top = Item("Sempre visível", () => { });

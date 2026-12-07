@@ -58,6 +58,12 @@ public class ReaderActivity extends Activity {
         findViewById(R.id.p_close).setOnClickListener(v -> closePanel());
 
         fromIntent(getIntent());
+
+        // abre o app → aproveita para atualizar a lista do Painel (no máximo a cada 3 h)
+        final android.content.Context app = getApplicationContext();
+        if (VerseRepo.usePainel(app)) {
+            new Thread(() -> { if (WeekRefs.refresh(app, false)) VerseWidget.updateAll(app); }).start();
+        }
     }
 
     @Override

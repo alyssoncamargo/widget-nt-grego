@@ -122,30 +122,61 @@ public final class VerseRepo {
         return ctx.getSharedPreferences("ntgrego", Context.MODE_PRIVATE);
     }
 
+    /** Lista ativa de trechos: versículos do Painel de Idiomas (se ligado e disponível) ou a lista geral. */
+    private static int[][] candidates(Context ctx) {
+        if (usePainel(ctx)) {
+            int[][] p = WeekRefs.passages(ctx);
+            if (p.length > 0) return p;
+        }
+        return units(ctx);
+    }
+
+    /** true se o trecho de hoje vem do Painel de Idiomas. */
+    public static boolean fromPainel(Context ctx) {
+        return usePainel(ctx) && WeekRefs.passages(ctx).length > 0;
+    }
+
+    public static boolean usePainel(Context ctx) { return prefs(ctx).getBoolean("use_painel", true); }
+
+    public static void setUsePainel(Context ctx, boolean on) {
+        prefs(ctx).edit().putBoolean("use_painel", on).remove("override_day").apply();
+    }
+
     /** Trecho do dia: determinístico pela data; pode ser trocado manualmente no widget. */
     public static Passage today(Context ctx) {
-        int[][] u = units(ctx);
         long day = LocalDate.now().toEpochDay();
         SharedPreferences sp = prefs(ctx);
-        int idx;
-        if (sp.getLong("override_day", -1) == day) {
-            idx = sp.getInt("override_unit", 0);
-        } else {
-            // permutação: percorre todos os trechos antes de repetir
-            idx = (int) Math.floorMod(day * 617L + 13L, (long) u.length);
+        if (sp.getLong("override_day", -1) == day && sp.contains("override_start")) {
+            return passage(ctx, sp.getInt("override_start", 0), sp.getInt("override_end", 0));
         }
-        idx = Math.floorMod(idx, u.length);
+        int[][] u = candidates(ctx);
+        // permutação: percorre todos os trechos antes de repetir
+        int idx = (int) Math.floorMod(day * 617L + 13L, (long) u.length);
         return passage(ctx, u[idx][0], u[idx][1]);
     }
 
     public static Passage shuffleToday(Context ctx) {
-        int[][] u = units(ctx);
+        int[][] u = candidates(ctx);
         int idx = new Random().nextInt(u.length);
         prefs(ctx).edit()
                 .putLong("override_day", LocalDate.now().toEpochDay())
-                .putInt("override_unit", idx)
+                .putInt("override_start", u[idx][0])
+                .putInt("override_end", u[idx][1])
                 .apply();
         return passage(ctx, u[idx][0], u[idx][1]);
+    }
+
+    private static Map<String, Integer> index;
+
+    /** Índice do versículo (livro USFM, capítulo, versículo) ou -1. */
+    public static synchronized int indexOf(Context ctx, String book, int chapter, int verse) {
+        if (index == null) {
+            Map<String, Integer> m = new HashMap<>(8000);
+            for (Verse v : all(ctx)) m.put(v.book + "." + v.chapter + "." + v.verse, v.index);
+            index = m;
+        }
+        Integer i = index.get(book + "." + chapter + "." + verse);
+        return i == null ? -1 : i;
     }
 
     // Versões do bible.com (configuráveis pelo app)
